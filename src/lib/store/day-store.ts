@@ -68,7 +68,7 @@ const DEFAULT_MOTTO = "לעשות פחות, ולעשות את זה כמו שצר
  * carry it, and a browser that has not been imported yet still holds a v6 blob
  * under `paper-today/day`. `migratePersisted` below is what reads both.
  */
-export const STORE_VERSION = 12;
+export const STORE_VERSION = 13;
 
 /**
  * Everything that survives a reload — and nothing that doesn't. Transient UI
@@ -1470,6 +1470,18 @@ function toV12(data: PersistedData): PersistedData {
   };
 }
 
+/**
+ * v12 → v13: each focus action gains `completed` (the crown), in both focus
+ * collections. Every existing action becomes not-completed — the same
+ * "nothing was marked before the mark existed" reading `0021` gives existing
+ * rows on the server. Text, order and `important` are untouched.
+ * `upgradeFocusItems` already fills any missing flag, so this is the same
+ * call as `toV12`, run once more for data that skipped past it.
+ */
+function toV13(data: PersistedData): PersistedData {
+  return toV12(data);
+}
+
 export function migratePersisted(persisted: unknown, version: number): PersistedData {
   let data = persisted as PersistedData;
   if (version < 2) data = toV2(data);
@@ -1483,6 +1495,7 @@ export function migratePersisted(persisted: unknown, version: number): Persisted
   if (version < 10) data = toV10(data);
   if (version < 11) data = toV11(data);
   if (version < 12) data = toV12(data);
+  if (version < 13) data = toV13(data);
   return data;
 }
 

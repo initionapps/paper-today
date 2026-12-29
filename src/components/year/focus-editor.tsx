@@ -28,11 +28,20 @@
  * never moves the action, and any number of them may be marked. A marked row
  * gets the faint rose tint and hairline the annual matrix's cards use, so the
  * editor and the map read as the same thing.
+ *
+ * COMPLETION
+ *
+ * Beside the heart, a crown (`CompletedCrown`): "this action is done." Same
+ * commit-at-once behaviour, same "never reorders", fully independent of the
+ * heart. A completed row takes the gold surface (it wins over rose when both
+ * are set; the heart stays visible) — see `focusMarkSurface`. No
+ * strikethrough.
  */
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 
 import { ImportantHeart } from "@/components/task/important-heart";
+import { CompletedCrown, focusMarkSurface } from "./focus-marks";
 import { MAX_FOCUS_ITEMS, type FocusItem } from "@/lib/types";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
@@ -97,8 +106,8 @@ export function FocusEditor({
   // Committed at once, like a reorder. On an action that is still blank the
   // store drops it as usual, and the flag simply stays on the draft until
   // something is typed — then it goes up with the text.
-  const toggleImportant = (index: number) => {
-    const next = draft.map((item, i) => (i === index ? { ...item, important: !item.important } : item));
+  const toggle = (index: number, mark: "important" | "completed") => {
+    const next = draft.map((item, i) => (i === index ? { ...item, [mark]: !item[mark] } : item));
     setDraft(next);
     commit(next);
   };
@@ -122,7 +131,7 @@ export function FocusEditor({
     if (draft.length >= MAX_FOCUS_ITEMS) return;
     // Not committed: an empty item is not a focus item, and the store would
     // drop it anyway. It becomes real when something is typed into it.
-    setDraft((d) => [...d, { text: "", important: false }]);
+    setDraft((d) => [...d, { text: "", important: false, completed: false }]);
   };
 
   return (
@@ -135,7 +144,7 @@ export function FocusEditor({
               // The border is always there, transparent when unmarked, so
               // marking an action never shifts the row by a pixel.
               "group/item flex items-center gap-1 rounded-lg border ps-1",
-              item.important ? "border-rose-line bg-rose-soft" : "border-transparent",
+              focusMarkSurface(item) ?? "border-transparent",
             )}
           >
             <span className="w-3 shrink-0 text-center text-[11px] tabular-nums text-text-3">
@@ -173,7 +182,13 @@ export function FocusEditor({
               done={false}
               title={item.text}
               label={copy.a11y.toggleFocusImportant(item.text, item.important)}
-              onToggle={() => toggleImportant(index)}
+              onToggle={() => toggle(index, "important")}
+              className="group-hover/item:opacity-100 group-focus-within/item:opacity-100"
+            />
+            <CompletedCrown
+              completed={item.completed}
+              text={item.text}
+              onToggle={() => toggle(index, "completed")}
               className="group-hover/item:opacity-100 group-focus-within/item:opacity-100"
             />
 

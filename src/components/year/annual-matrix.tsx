@@ -86,10 +86,11 @@
  * simpler to reason about than a `colSpan`, and it keeps the frozen-column
  * mechanics identical for every row without a special case.
  */
-import { Heart, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import type { FocusItem, GoalMonthlyFocus, PaletteColor, Project, ProjectGoal } from "@/lib/types";
 import { PROJECT_DOT } from "@/lib/palette";
+import { FocusMarkIcons, focusMarkSurface } from "./focus-marks";
 import { goalFocusItems, goalsForProject } from "@/lib/store/day-store";
 import { monthsFrom, shortMonthName, monthName } from "@/lib/date";
 import { copy } from "@/lib/copy";
@@ -121,6 +122,43 @@ const sameCell = (a: MonthCell, b: MonthCell) => a.year === b.year && a.month ==
  * month column exactly 160px and the horizontal scroll permanent by design.
  */
 const NAME_COL = "w-[176px] min-w-[176px]";
+
+/**
+ * Goal and project titles in the frozen column show in full: no truncation,
+ * no ellipsis. A long title wraps onto as many lines as it needs and the row
+ * grows with it; the column keeps its 176px, since `table-fixed` takes widths
+ * from the header row and never from content.
+ *
+ * - `min-w-0` lets the text shrink inside the flex row, and `wrap-break-word`
+ *   breaks a single unbroken run (a long URL or English word) only when it
+ *   alone would overflow — ordinary words still wrap between words.
+ * - The base direction stays the page's RTL, so a mixed Hebrew/English title
+ *   is laid out by the bidi algorithm and keeps the column's start alignment;
+ *   `dir="auto"` was not used because a title that starts in English would
+ *   flip to left-aligned in an otherwise right-aligned column.
+ * - The 16px accent sits on the first line (`items-start` + half the gap
+ *   between one line box and its own height), so on a one-line title it is
+ *   exactly where `items-center` put it, and on a long one it marks where the
+ *   title begins instead of floating halfway down. The font size is set on the
+ *   wrapper so the accent's `1lh` is the text's line height.
+ */
+const TITLE_WRAP = "flex items-start gap-2.5 text-text";
+const TITLE_ACCENT = "mt-[calc((1lh-1rem)/2)] h-4 w-[3px] shrink-0 rounded-full";
+const TITLE_TEXT = "min-w-0 flex-1 wrap-break-word";
+
+/**
+ * Keeps a hyphenated Hebrew prefix on the same line as the word it belongs
+ * to: "ו-LinkedIn", "ל-12,000", "וה-API". Browsers treat the hyphen as a
+ * break opportunity, so a wrapped title could end a line on a stranded "ו-"
+ * and start the next with "LinkedIn". A WORD JOINER (U+2060, invisible and
+ * ignored by screen readers) after the hyphen removes only that opportunity —
+ * `wrap-break-word` can still break the run if it alone is wider than the
+ * column, so this never causes overflow. Display only; the stored title is
+ * never touched.
+ */
+function keepPrefixAttached(text: string): string {
+  return text.replace(/(^|[\s("'״׳])([\u05D0-\u05EA]{1,3})-(?=\S)/g, "$1$2-\u2060");
+}
 
 /** Shared by the frozen header cell and every frozen row header under it. */
 const FROZEN = "sticky start-0 bg-surface";
@@ -397,16 +435,12 @@ function MatrixRow({
   return (
     <tr>
       <th scope="row" className={cn(FROZEN, NAME_COL, "z-10 px-3.5 py-3 text-start font-normal", edge)}>
-        <span className="flex items-center gap-2.5">
+        <span className={cn(TITLE_WRAP, "text-[13px]")}>
           {/* The same 3px accent the task cards carry, so a project is the
               same colour wherever it appears — at full strength for its own
               row, lighter on a goal row (see `accentOpacity`). */}
-          <span className={cn("h-4 w-[3px] shrink-0 rounded-full", PROJECT_DOT[color], accentOpacity)} />
-          {/* `truncate` stays as the fallback for an unusually long name; at
-              176px it should rarely fire. */}
-          <span className="truncate text-[13px] text-text" title={name}>
-            {name}
-          </span>
+          <span className={cn(TITLE_ACCENT, PROJECT_DOT[color], accentOpacity)} />
+          <span className={TITLE_TEXT}>{keepPrefixAttached(name)}</span>
         </span>
       </th>
 
@@ -484,7 +518,9 @@ function MatrixRow({
                     // padding, same type, same dark secondary text, so a
                     // marked card is exactly the size of its neighbours and
                     // reads as "this one matters", not as an alert.
-                    item.important ? "border-rose-line bg-rose-soft" : "border-line bg-surface",
+                    // Completed (gold) wins the frame over important (rose)
+                    // when both are set — see `focusMarkSurface`.
+                    focusMarkSurface(item) ?? "border-line bg-surface",
                     "text-[11px] leading-[1.45] text-text-2",
                     "line-clamp-4 break-words",
                   )}
@@ -493,14 +529,7 @@ function MatrixRow({
                       clamps with the words instead of costing the card a
                       column of its own. Decorative here — the cell's
                       screen-reader label already says which are important. */}
-                  {item.important && (
-                    <Heart
-                      aria-hidden
-                      size={10}
-                      strokeWidth={0}
-                      className="me-1 inline-block fill-current align-[-1px] text-rose"
-                    />
-                  )}
+                  <FocusMarkIcons item={item} decorative />
                   {item.text}
                 </span>
               ))}
@@ -523,7 +552,13 @@ function MatrixRow({
                 {copy.year.cellLabel(name, copy.year.monthOf(monthName(cell.month), cell.year))}
                 {monthItems.length > 0
                   ? `: ${monthItems
-                      .map((item) => (item.important ? `${item.text} (${copy.a11y.focusImportant})` : item.text))
+                      .map((item) => {
+                        const marks = [
+                          item.important && copy.a11y.focusImportant,
+                          item.completed && copy.a11y.focusCompleted,
+                        ].filter(Boolean);
+                        return marks.length > 0 ? `${item.text} (${marks.join(", ")})` : item.text;
+                      })
                       .join(", ")}`
                   : ""}
               </span>
@@ -567,11 +602,9 @@ function GroupHeaderRow({
         scope="row"
         className={cn(FROZEN, NAME_COL, "z-10 bg-canvas px-3.5 py-2 text-start font-semibold", edge)}
       >
-        <span className="flex items-center gap-2.5">
-          <span className={cn("h-4 w-[3px] shrink-0 rounded-full", PROJECT_DOT[color])} />
-          <span className="truncate text-[12.5px] text-text" title={name}>
-            {name}
-          </span>
+        <span className={cn(TITLE_WRAP, "text-[12.5px]")}>
+          <span className={cn(TITLE_ACCENT, PROJECT_DOT[color])} />
+          <span className={TITLE_TEXT}>{keepPrefixAttached(name)}</span>
         </span>
       </th>
       {months.map((cell) => (

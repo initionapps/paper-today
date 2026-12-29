@@ -302,12 +302,18 @@ export interface WorkWindow {
  * month." On/off, never a scale, and several actions in a cell may carry it.
  * It never reorders anything — position stays exactly where the user put it.
  *
- * Stored as two parallel arrays on the row (`items text[]`, `important
- * boolean[]`, `0019`), never as one encoded string — see `focusItemsFromRow`.
+ * `completed` is the crown: "this action is done." Independent of
+ * `important` — an action may be both — and, like it, never reorders the
+ * list. No date, no history: a flag, not a task status.
+ *
+ * Stored as parallel arrays on the row (`items text[]`, `important
+ * boolean[]` from `0019`, `completed boolean[]` from `0021`), never as one
+ * encoded string — see `focusItemsFromRow`.
  */
 export interface FocusItem {
   text: string;
   important: boolean;
+  completed: boolean;
 }
 
 /**

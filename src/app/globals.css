@@ -42,13 +42,17 @@
    * project palette above: an amber mark must never read as someone's colour. */
   --color-amber: #f59e0b;
 
-  /* Big tasks, and nothing else.
+  /* Big tasks — and, since the KPI UI was removed, one other job: the crown
+   * on a *completed* monthly focus action (`focus-marks.tsx`), which uses the
+   * same four values below — `gold-soft` fill, `gold-line` hairline, a `gold`
+   * filled crown outlined in `gold-deep`. A finished action and a Big task
+   * never share a surface, so the two uses cannot be confused.
    *
    * Size and project are two different facts and must not share a channel: the
    * accent strip stays the project's colour, so importance needs a mark that no
    * project can ever wear. Gold is kept out of the palette above for exactly
    * the reason amber is — if a project could be gold, gold would stop meaning
-   * "big".
+   * "big" (or "done").
    *
    * Four values, each doing one job:
    *   gold        the accent itself. Only ever used at partial opacity, for the

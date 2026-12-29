@@ -3,7 +3,7 @@
 **Applied and live.** Real data flows through these tables — the app's entire
 state is here, and `localStorage` no longer holds any of it.
 
-Twenty migrations. `0001`–`0011` are applied and **frozen**. `0012`–`0013`
+Twenty-two migrations. `0001`–`0011` are applied and **frozen**. `0012`–`0013`
 introduced a static "one current value per goal" KPI shape that turned out to
 be wrong (a KPI needs to show progress *across months*, not one overwritable
 number) — **their applied status is unconfirmed**, so every migration since
@@ -11,7 +11,10 @@ assumes `0012`/`0013` *might* already be live and only ever adds or replaces,
 never edits `0012`/`0013` in place. `0014`–`0018` are written and validated
 and **applied**. `0019`–`0020` were validated against a local Postgres and
 are **applied**; they had to run
-after `0018`, since `0020` replaces the `restore_backup` that `0018` defines. Every change from here is a new numbered migration;
+after `0018`, since `0020` replaces the `restore_backup` that `0018` defines.
+`0021`–`0022` (the `completed` flag) were validated against a local Postgres
+and are **applied**; they had to run after `0020`, since `0022` replaces the
+`restore_backup` that `0020` defines. Every change from here is a new numbered migration;
 none of these are edited in place again.
 
 | | |
@@ -36,6 +39,8 @@ none of these are edited in place again.
 | [`0018_restore_backup_target_label.sql`](../supabase/migrations/0018_restore_backup_target_label.sql) | replaces `restore_backup` again so it carries `target_label` |
 | [`0019_focus_five_and_important.sql`](../supabase/migrations/0019_focus_five_and_important.sql) | both focus tables: cap 3 → 5, plus an `important boolean[]` column parallel to `items` (empty or aligned) |
 | [`0020_restore_backup_important.sql`](../supabase/migrations/0020_restore_backup_important.sql) | replaces `restore_backup` again so it carries `important`; older backups restore as unmarked |
+| [`0021_focus_completed.sql`](../supabase/migrations/0021_focus_completed.sql) | both focus tables: a `completed boolean[]` column parallel to `items`, same rules as `important` (empty or aligned, no NULLs) |
+| [`0022_restore_backup_completed.sql`](../supabase/migrations/0022_restore_backup_completed.sql) | replaces `restore_backup` again so it carries `completed`; older backups restore as not completed |
 
 **`0003` exists because RLS and `GRANT` are independent.** `0001` enabled row
 level security but never granted table privileges: RLS decides *which rows* a
@@ -302,6 +307,12 @@ and reader for one boolean), an index list (drifts on every reorder or
 delete). The same change applies to `monthly_focus` and `goal_monthly_focus`
 so the two keep one set of rules, as they have since `0010` copied `0007`'s
 checks. KPI columns are not touched or reused.
+
+**13. Completion is a second parallel `boolean[]` (`0021`), for the same
+reasons as decision 12.** `completed` has exactly `important`'s shape and
+CHECKs (`*_completed_aligned`, `*_completed_no_nulls`), and the two are
+independent — either may be empty while the other is aligned, and an action
+may be both. A flag, not a status: no date, no history.
 
 ## Status, and the invariant that keeps it honest
 

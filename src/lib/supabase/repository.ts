@@ -144,9 +144,9 @@ export async function loadAll(): Promise<PersistedSlice> {
     // Every year at once, not just the one on screen: a whole account's focus
     // is at most a few hundred short rows, and paging it would add a second
     // loading state to a screen whose entire job is showing a year at a glance.
-    db.from("monthly_focus").select("project_id,year,month,items,important"),
+    db.from("monthly_focus").select("project_id,year,month,items,important,completed"),
     db.from("project_goals").select("id,project_id,title,sort_order,kpi_label,kpi_target,kpi_unit,target_label"),
-    db.from("goal_monthly_focus").select("goal_id,project_id,year,month,items,important"),
+    db.from("goal_monthly_focus").select("goal_id,project_id,year,month,items,important,completed"),
     db.from("goal_monthly_kpi").select("goal_id,project_id,year,month,value"),
   ]);
 

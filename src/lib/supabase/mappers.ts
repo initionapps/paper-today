@@ -125,6 +125,8 @@ export interface MonthlyFocusRow {
   items: string[];
   /** `0019`. Empty, or one flag per item — see `focusItemsFromRow`. */
   important: boolean[];
+  /** `0021`, same rule. */
+  completed: boolean[];
 }
 
 export interface ProjectGoalRow {
@@ -146,6 +148,8 @@ export interface GoalMonthlyFocusRow {
   items: string[];
   /** `0019`, same rule as `MonthlyFocusRow.important`. */
   important: boolean[];
+  /** `0021`, same rule as `MonthlyFocusRow.completed`. */
+  completed: boolean[];
 }
 
 export interface GoalMonthlyKpiRow {
@@ -253,7 +257,7 @@ export const toMonthlyFocus = (r: MonthlyFocusRow): MonthlyFocus => ({
   projectId: r.project_id,
   year: r.year,
   month: r.month,
-  items: focusItemsFromRow(r.items, r.important),
+  items: focusItemsFromRow(r.items, r.important, r.completed),
 });
 
 /**
@@ -278,7 +282,7 @@ export const toGoalMonthlyFocus = (r: GoalMonthlyFocusRow): GoalMonthlyFocus => 
   projectId: r.project_id,
   year: r.year,
   month: r.month,
-  items: focusItemsFromRow(r.items, r.important),
+  items: focusItemsFromRow(r.items, r.important, r.completed),
 });
 
 export const toGoalMonthlyKpi = (r: GoalMonthlyKpiRow): GoalMonthlyKpi => ({

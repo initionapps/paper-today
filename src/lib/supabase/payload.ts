@@ -257,10 +257,15 @@ export function findInvalidRows(slice: PersistedSlice): string[] {
       problems.push(`ליעד חודשי (${where}) יש יותר מ-${MAX_FOCUS_ITEMS} פריטים`);
     }
     // A hand-edited file isn't bound by `FocusItem` at runtime. A flag that
-    // isn't a real boolean would reach `0019`'s `_important_no_nulls` /
+    // isn't a real boolean would reach `0019`/`0021`'s `_no_nulls` /
     // cast as a rolled-back restore; caught here as a readable message
     // instead, same as every other check in this function.
-    if (f.items.some((i) => typeof i?.text !== "string" || typeof i?.important !== "boolean")) {
+    if (
+      f.items.some(
+        (i) =>
+          typeof i?.text !== "string" || typeof i?.important !== "boolean" || typeof i?.completed !== "boolean",
+      )
+    ) {
       problems.push(`ליעד חודשי (${where}) יש פריט לא תקין`);
     } else if (f.items.some((i) => i.text.trim() === "")) {
       problems.push(`ליעד חודשי (${where}) יש פריט ריק`);
@@ -328,10 +333,15 @@ export function findInvalidRows(slice: PersistedSlice): string[] {
       problems.push(`ליעד חודשי (${where}) יש יותר מ-${MAX_FOCUS_ITEMS} פריטים`);
     }
     // A hand-edited file isn't bound by `FocusItem` at runtime. A flag that
-    // isn't a real boolean would reach `0019`'s `_important_no_nulls` /
+    // isn't a real boolean would reach `0019`/`0021`'s `_no_nulls` /
     // cast as a rolled-back restore; caught here as a readable message
     // instead, same as every other check in this function.
-    if (f.items.some((i) => typeof i?.text !== "string" || typeof i?.important !== "boolean")) {
+    if (
+      f.items.some(
+        (i) =>
+          typeof i?.text !== "string" || typeof i?.important !== "boolean" || typeof i?.completed !== "boolean",
+      )
+    ) {
       problems.push(`ליעד חודשי (${where}) יש פריט לא תקין`);
     } else if (f.items.some((i) => i.text.trim() === "")) {
       problems.push(`ליעד חודשי (${where}) יש פריט ריק`);

@@ -488,6 +488,13 @@ export const copy = {
     },
     /** Read out with an important action in the annual matrix's cell label. */
     focusImportant: "חשוב",
+    /** The crown on a monthly focus action — same phrasing rules as the heart. */
+    toggleFocusCompleted: (text: string, completed: boolean) => {
+      const name = text.trim() ? `״${text.trim()}״` : "היעד";
+      return completed ? `בטל סימון השלמה עבור ${name}` : `סמן את ${name} כהושלם`;
+    },
+    /** Read out with a completed action in the annual matrix's cell label. */
+    focusCompleted: "הושלם",
     /** The rail's heart is an indicator, not a control — labelled, not focusable. */
     importantMark: "משימה חשובה",
     toggleRoutine: (title: string, done: boolean) => `סמן את השגרה ״${title}״ כ${done ? "לא בוצעה" : "בוצעה"}`,

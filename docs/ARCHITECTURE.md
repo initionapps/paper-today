@@ -300,11 +300,11 @@ an explicit move to a chosen goal (`moveMonthlyFocusToGoal`, which refuses
 outright rather than merging if the destination already has content) or an
 explicit delete. Nothing does this automatically.
 
-### Monthly focus actions: five per cell, each optionally important
+### Monthly focus actions: five per cell, each optionally important and/or completed
 
 Both focus tables (`monthly_focus` for a goal-less project, `goal_monthly_focus`
 for a goal) hold the same thing: an ordered list of 1–5 `FocusItem`s
-(`{ text, important }`). The cap is `MAX_FOCUS_ITEMS` in `types.ts` and the
+(`{ text, important, completed }`). The cap is `MAX_FOCUS_ITEMS` in `types.ts` and the
 `*_items_bounded` CHECKs in the database (`0019` raised both from 3); the
 editor hides its add button at the cap and says why. All cleaning, comparing
 and row mapping goes through `src/lib/focus-items.ts`, so the two tables can't
@@ -330,8 +330,32 @@ padding, type and dark secondary text as an unmarked one. In the matrix the
 heart sits inline at the start of the card's text and is decorative; the
 cell's screen-reader label appends "(חשוב)" to marked actions.
 
+**Completion** is the crown: "this action is done." Same shape as importance
+in every layer — a parallel `completed boolean[]` column (`0021`, empty or
+aligned, no NULLs), written together with `items` and `important` in one
+upsert — and fully independent of it: an action can be important, completed,
+both, or neither, and neither mark ever reorders the list. The toggle is
+`CompletedCrown` (`focus-marks.tsx`), `ImportantHeart`'s sibling with the same
+size and reveal rules, sitting right after the heart. A completed action gets
+the gold surface (`gold-soft` fill, `gold-line` hairline, a `gold`-filled
+crown outlined in `gold-deep`); when it is also important, gold wins the
+surface and the heart stays beside the crown. No strikethrough and no fade —
+a finished action is a win, not something crossed out. `focus-marks.tsx` owns
+the surface rule and the inline icons, so the editor, the matrix cards and
+the Project screen's legacy list can't drift apart; the matrix cell's
+screen-reader label appends "(חשוב, הושלם)" as applicable.
+
 Matrix cells reserve nothing above their cards any more: the first card
 starts at the cell's top padding in every cell.
+
+**Goal and project titles show in full.** The frozen name column never
+truncates: a long title wraps onto as many lines as it needs and its row grows
+with it, while the column keeps its 176px (`table-fixed` takes widths from the
+header row, never from content), so the matrix gains no horizontal overflow.
+The base direction stays the page's RTL, so mixed Hebrew/English titles keep
+start alignment; the project accent sits on the first line; and a hyphenated
+Hebrew prefix ("ו-LinkedIn") is kept on one line by a display-only word joiner
+(`keepPrefixAttached`) — stored titles are never changed.
 
 **Two click targets in the matrix.** A month *header* opens the full month
 panel (every project and goal, as before). A goal × month *cell*, empty or
@@ -487,6 +511,7 @@ thing that moves work between days in bulk, and the user drives every choice.
 | Project goals (`project_goals`, `goal_monthly_focus`) | **done, applied** |
 | Goal KPI (definition on the goal, monthly values in `goal_monthly_kpi`) | data layer kept, **UI removed**; `0014`–`0018` applied |
 | Monthly focus: 5 actions + importance (`0019`, `0020`) | **done, applied** |
+| Monthly focus: completed crown (`0021`, `0022`) | **done, applied** |
 
 Schedule was built after All Tasks deliberately: without a backlog, any task not
 assigned to today effectively disappeared, which made planning impossible and

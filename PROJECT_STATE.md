@@ -52,6 +52,7 @@ clean; keep them that way.
 | **Project goals** (up to 5 per project, `project_goals` + `goal_monthly_focus`) | done, applied |
 | **Goal KPI** (definition on the goal, one value per goal per month) | **UI removed**, data kept/loaded/backed up; `0014`–`0018` applied, `0012`/`0013` superseded |
 | **Monthly focus: 5 actions + importance heart** (both focus tables) | done, `0019`–`0020` applied |
+| **Monthly focus: completed crown** (both focus tables) | done, `0021`–`0022` applied |
 
 Routes: `/today` · `/schedule` · `/tasks` · `/projects` · `/projects/[id]` ·
 `/year` · `/settings`, all behind auth · `/login` · `/signup` ·
