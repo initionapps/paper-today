@@ -16,26 +16,27 @@
  * straight back to its own card with whatever `monthly_focus` it already had,
  * untouched the whole time.
  *
- * A goal with a KPI definition also gets one lightweight number field, above
- * its focus editor — this exact month's measurement (`GoalMonthlyKpi`), not
- * the goal's overall status. Empty deletes that month's measurement rather
- * than storing a blank; a real `0` is a legitimate value and is kept.
+ * Both kinds of card hold the very same `FocusEditor` — up to five actions,
+ * each with its own importance heart — so a goal-less project's month and a
+ * goal's month follow one set of rules.
+ *
+ * No KPI field. Monthly KPI measurements (`GoalMonthlyKpi`) are no longer
+ * part of the annual planning UI; the data is still loaded, kept and backed
+ * up untouched (see `docs/ARCHITECTURE.md`), it is simply not shown here.
  */
-import { useState } from "react";
 import { CalendarRange, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { PROJECT_DOT } from "@/lib/palette";
 import {
   focusItems,
   goalFocusItems,
-  goalMonthlyKpiValue,
   goalsForProject,
   useDayStore,
 } from "@/lib/store/day-store";
 import { monthName } from "@/lib/date";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
-import type { GoalMonthlyFocus, GoalMonthlyKpi, MonthlyFocus, Project, ProjectGoal } from "@/lib/types";
+import type { GoalMonthlyFocus, MonthlyFocus, Project, ProjectGoal } from "@/lib/types";
 
 import { FocusEditor } from "./focus-editor";
 
@@ -44,7 +45,6 @@ export function MonthFocus({
   focus,
   goals,
   goalMonthlyFocus,
-  goalMonthlyKpi,
   year,
   month,
   isCurrentMonth,
@@ -56,7 +56,6 @@ export function MonthFocus({
   focus: MonthlyFocus[];
   goals: ProjectGoal[];
   goalMonthlyFocus: GoalMonthlyFocus[];
-  goalMonthlyKpi: GoalMonthlyKpi[];
   year: number;
   month: number;
   isCurrentMonth: boolean;
@@ -66,7 +65,6 @@ export function MonthFocus({
 }) {
   const setMonthlyFocus = useDayStore((s) => s.setMonthlyFocus);
   const setGoalMonthlyFocus = useDayStore((s) => s.setGoalMonthlyFocus);
-  const setGoalMonthlyKpi = useDayStore((s) => s.setGoalMonthlyKpi);
 
   return (
     <section className="mt-6">
@@ -152,16 +150,6 @@ export function MonthFocus({
                       accentOpacity="opacity-50"
                       title={goal.title}
                     >
-                      {goal.kpi && (
-                        <GoalKpiValueEditor
-                          goalId={goal.id}
-                          year={year}
-                          month={month}
-                          unit={goal.kpi.unit}
-                          value={goalMonthlyKpiValue(goalMonthlyKpi, goal.id, year, month)}
-                          onCommit={(value) => setGoalMonthlyKpi(goal.id, year, month, value)}
-                        />
-                      )}
                       <FocusEditor
                         cellKey={`goal:${goal.id}:${year}:${month}`}
                         items={goalFocusItems(goalMonthlyFocus, goal.id, year, month)}
@@ -198,95 +186,8 @@ function FocusCard({
       <h3 className="truncate text-[14px] font-medium text-text" title={title}>
         {title}
       </h3>
-      {/* Between the title and the monthly-focus editor: the hierarchy this
-          screen keeps is Goal, then its measured month (the caller's own
-          `GoalKpiValueEditor`, when the goal has a KPI), then the steps
-          taken toward it. */}
       {children}
     </article>
-  );
-}
-
-/** `null` (empty field) is a distinct signature from any real number, so
- * clearing a value and switching straight to another empty month doesn't
- * skip a re-seed. */
-const kpiSignature = (goalId: string, year: number, month: number, value: number | null) =>
-  `${goalId}:${year}:${month}|${value ?? ""}`;
-
-/**
- * One month's measurement for a goal's KPI — the lightweight field above its
- * focus editor. Same draft/re-seed shape as `FocusEditor`: local state is the
- * draft, the store is the truth, and they're reconciled on render whenever
- * the cell's identity or the store's own copy of it changes (a different
- * month opened, or the account finished loading) — never on a keystroke.
- */
-function GoalKpiValueEditor({
-  goalId,
-  year,
-  month,
-  unit,
-  value,
-  onCommit,
-}: {
-  goalId: string;
-  year: number;
-  month: number;
-  unit: string | null;
-  value: number | null;
-  onCommit: (value: number | null) => void;
-}) {
-  const [draft, setDraft] = useState(value !== null ? String(value) : "");
-  const [seen, setSeen] = useState(() => kpiSignature(goalId, year, month, value));
-
-  const current = kpiSignature(goalId, year, month, value);
-  if (seen !== current) {
-    setSeen(current);
-    setDraft(value !== null ? String(value) : "");
-  }
-
-  const commit = () => {
-    const trimmed = draft.trim();
-    if (trimmed === "") {
-      onCommit(null);
-      return;
-    }
-    const n = Number(trimmed);
-    // A number the store would refuse anyway (negative, not finite) just
-    // reverts to the last known-good value rather than sending it — the
-    // same "don't send what the database would reject" mirroring `setGoalKpi`
-    // already does for the goal's own fields.
-    if (!Number.isFinite(n) || n < 0) {
-      setDraft(value !== null ? String(value) : "");
-      return;
-    }
-    onCommit(n);
-  };
-
-  return (
-    <div className="mb-2.5 flex items-center gap-1.5 rounded-lg border border-gold-line bg-gold-soft px-2.5 py-1.5">
-      <input
-        type="number"
-        inputMode="decimal"
-        step="any"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            e.currentTarget.blur();
-          }
-          if (e.key === "Escape") {
-            e.preventDefault();
-            setDraft(value !== null ? String(value) : "");
-          }
-        }}
-        placeholder={copy.year.kpiValuePlaceholder}
-        aria-label={copy.year.kpiValue}
-        className="bare-input min-w-0 flex-1 rounded-md bg-transparent px-1 text-[13px] tabular-nums text-gold"
-      />
-      {unit && <span className="shrink-0 text-[12px] text-gold/80">{unit}</span>}
-    </div>
   );
 }
 

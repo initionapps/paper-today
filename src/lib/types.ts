@@ -100,30 +100,18 @@ export interface ProjectGoal {
  * `targetLabel` (`0017`) is a separate, optional, free-text *sentence* for
  * display — "12,000 איש ברשימת תפוצה", "Readiness 80", "3 אימונים בשבוע".
  * `target` remains the only number anything measures against or ever
- * calculates from; `targetLabel` is never parsed back into one. See
- * `kpiTargetText` for how the two combine when something needs one line of
- * text to show.
+ * calculates from; `targetLabel` is never parsed back into one.
+ *
+ * KPIs are no longer shown or edited anywhere in the app (annual planning was
+ * refocused on goals and their monthly focus actions). The type stays because
+ * the data does: every definition is still loaded, re-saved unchanged with its
+ * goal, and carried through backup and restore — nothing here is deleted.
  */
 export interface GoalKpi {
   label: string;
   target: number;
   unit: string | null;
   targetLabel: string | null;
-}
-
-/**
- * The one line of text to show for a goal's KPI target, wherever a sentence
- * rather than a bare number is needed — `targetLabel` if the goal has one,
- * otherwise a plain fallback built from the numeric `target` and `unit`.
- * Shared by the annual matrix's goal-column line and the Project screen's
- * own summary, so the two can never show two different resolutions of the
- * same goal's target.
- */
-export function kpiTargetText(kpi: GoalKpi): string {
-  const label = kpi.targetLabel?.trim();
-  if (label) return label;
-  const target = kpi.target.toLocaleString("en-US", { maximumFractionDigits: 2 });
-  return kpi.unit ? `${target} ${kpi.unit}` : target;
 }
 
 /**
@@ -135,8 +123,8 @@ export function kpiTargetText(kpi: GoalKpi): string {
  *
  * No row for a month means no measurement that month, not a zero — a real
  * zero is `value: 0` and is a perfectly legitimate measurement (a KPI can
- * start there). Gaps are expected and normal: the annual matrix simply shows
- * nothing in a month nobody measured, exactly like an empty focus cell.
+ * start there). Like `GoalKpi`, no longer shown in the UI — kept, loaded and
+ * backed up untouched.
  */
 export interface GoalMonthlyKpi {
   goalId: string;
@@ -306,7 +294,24 @@ export interface WorkWindow {
 }
 
 /**
- * Up to three things that matter for one project in one month — the annual map.
+ * One monthly focus action — the unit both `MonthlyFocus` and
+ * `GoalMonthlyFocus` hold, so the two tables share one shape, one editor and
+ * one set of rules.
+ *
+ * `important` is the Pareto mark: "this is one of the few that matter most this
+ * month." On/off, never a scale, and several actions in a cell may carry it.
+ * It never reorders anything — position stays exactly where the user put it.
+ *
+ * Stored as two parallel arrays on the row (`items text[]`, `important
+ * boolean[]`, `0019`), never as one encoded string — see `focusItemsFromRow`.
+ */
+export interface FocusItem {
+  text: string;
+  important: boolean;
+}
+
+/**
+ * Up to five things that matter for one project in one month — the annual map.
  *
  * Structurally **not** a task, and deliberately so: no status, no completion, no
  * due date, no size, no assignee, no percentage. Nothing here is ever
@@ -319,16 +324,17 @@ export interface WorkWindow {
  * identity and the row's uuid is an implementation detail the domain never
  * sees. One cell, one row.
  *
- * `items` is ordered and holds 1–3 entries, **never 0**: a month with nothing
- * in it has no row at all, exactly as an untouched routine has no `RoutineLog`.
- * Removing the last item deletes the row rather than storing an empty array.
+ * `items` is ordered and holds 1–`MAX_FOCUS_ITEMS` entries, **never 0**: a
+ * month with nothing in it has no row at all, exactly as an untouched routine
+ * has no `RoutineLog`. Removing the last item deletes the row rather than
+ * storing an empty array.
  */
 export interface MonthlyFocus {
   projectId: string;
   year: number;
   /** 1 = January … 12 = December. */
   month: number;
-  items: string[];
+  items: FocusItem[];
 }
 
 /**
@@ -348,17 +354,18 @@ export interface GoalMonthlyFocus {
   projectId: string;
   year: number;
   month: number;
-  items: string[];
+  items: FocusItem[];
 }
 
 /**
  * The cap, in one place. The database enforces it too
- * (`monthly_focus_items_bounded` / `goal_monthly_focus_items_bounded`) — this
- * is what stops the UI offering a fourth box in the first place, not what
- * makes the rule true. Shared by both `MonthlyFocus` and `GoalMonthlyFocus`:
- * the cap is a fact about a "focus cell," not about which table it lives in.
+ * (`monthly_focus_items_bounded` / `goal_monthly_focus_items_bounded`, raised
+ * from 3 by `0019`) — this is what stops the UI offering a sixth box in the
+ * first place, not what makes the rule true. Shared by both `MonthlyFocus` and
+ * `GoalMonthlyFocus`: the cap is a fact about a "focus cell," not about which
+ * table it lives in.
  */
-export const MAX_FOCUS_ITEMS = 3;
+export const MAX_FOCUS_ITEMS = 5;
 
 /** Where a task lands in All Tasks, derived from plannedDate against today. */
 export type DateBucket = "overdue" | "today" | "tomorrow" | "upcoming" | "none";

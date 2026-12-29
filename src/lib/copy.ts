@@ -206,7 +206,7 @@ export const copy = {
     /** The matrix row header column. */
     projectsColumn: "פרויקטים",
     empty: "אין עדיין יעדים לשנה הזו",
-    emptyHint: "בחר חודש כדי להוסיף עד שלושה יעדים לכל פרויקט.",
+    emptyHint: "בחר חודש כדי להוסיף עד חמישה יעדים לכל פרויקט.",
     noProjects: "אין פרויקטים פעילים",
     noProjectsHint: "צור פרויקט כדי להתחיל לתכנן את השנה.",
     /** Distinct from `noProjects`: projects exist, they just have no goals,
@@ -221,25 +221,18 @@ export const copy = {
     remove: "הסר",
     moveUp: "העלה",
     moveDown: "הורד",
-    max: "עד שלושה יעדים לחודש",
+    max: "עד חמישה יעדים לחודש",
     countOf: (n: number, max: number) => `${n}/${max}`,
-    /** The month panel's one lightweight field for a goal's KPI, above its
-     * focus editor. Empty clears that month's measurement — see
-     * `setGoalMonthlyKpi`. */
-    kpiValue: "ערך המדד החודש",
-    kpiValuePlaceholder: "ערך…",
-    /** The label half of the secondary line under a goal's name in the annual
-     * matrix's frozen column — "יעד:" followed by the KPI's fixed *target*
-     * (`kpiTargetText`, the same resolved text
-     * `copy.projects.goals.kpi.targetLine` uses, so the two screens can never
-     * disagree about what a goal's target reads as). Never a measured month,
-     * never the metric name.
-     *
-     * A label rather than a whole formatted sentence because the two halves
-     * are coloured differently — gold names the *category*, the target itself
-     * is ordinary secondary text so it stays easy to read. The colon belongs
-     * to the label, and is deliberate. */
-    kpiGoalLabel: "יעד:",
+    /** The compact per-cell editor opened from a matrix cell — one goal, one
+     * month. Its wording speaks of "פעולות" (actions); the month panel's
+     * own wording above is unchanged. */
+    cellDialog: {
+      add: "הוסף פעולה…",
+      max: "עד חמש פעולות בחודש",
+      item: (n: number) => `פעולה ${n}`,
+      done: "סיום",
+      close: "סגור",
+    },
   },
 
   settings: {
@@ -446,36 +439,6 @@ export const copy = {
       moveUp: "העלה",
       moveDown: "הורד",
       countOf: (n: number, max: number) => `${n}/${max}`,
-
-      /** One optional KPI *definition* per goal — label, numeric target,
-       * unit, and an optional free-text display sentence (`targetLabel`,
-       * `0017`). The compact inline add/edit form here; the actual
-       * month-by-month values live in the annual view instead
-       * (`GoalMonthlyKpi`), not here. */
-      kpi: {
-        add: "הוסף מדד…",
-        edit: "ערוך מדד",
-        remove: "הסר מדד",
-        label: "שם המדד",
-        labelPlaceholder: "לדוגמה: מנויים",
-        target: "יעד מספרי",
-        unit: "יחידה (לא חובה)",
-        targetText: "טקסט לתצוגה (לא חובה)",
-        targetTextPlaceholder: "לדוגמה: 12,000 איש ברשימת תפוצה",
-        /** Directly answers "why are there two target fields" — the numeric
-         * one is never shown as-is; this sentence explains the split right
-         * where someone would otherwise wonder about it. */
-        targetTextHint: "היעד המספרי משמש למדידה. הטקסט הוא מה שמוצג במבט השנתי.",
-        save: "שמור",
-        cancel: "בטל",
-        invalid: "צריך שם ויעד מספרי גדול מאפס.",
-        /** The quiet line under a goal's title once it has a KPI definition —
-         * "יעד: 12,000 איש ברשימת תפוצה", or "יעד: 12,000 נרשמים" when no
-         * `targetLabel` exists yet. Shares its resolution (`kpiTargetText`)
-         * with the annual matrix's own goal-column line — the two must never
-         * show different text for the same goal. */
-        targetLine: (targetText: string) => `יעד: ${targetText}`,
-      },
     },
 
     /**
@@ -517,6 +480,14 @@ export const copy = {
     toggleTask: (title: string, done: boolean) => `סמן את ״${title}״ כ${done ? "לא בוצעה" : "בוצעה"}`,
     toggleImportant: (title: string, important: boolean) =>
       important ? `בטל סימון חשיבות עבור ״${title}״` : `סמן את ״${title}״ כחשובה`,
+    /** The same heart on a monthly focus action — "יעד" is masculine, and an
+     * action still being typed has no text to name yet. */
+    toggleFocusImportant: (text: string, important: boolean) => {
+      const name = text.trim() ? `״${text.trim()}״` : "היעד";
+      return important ? `בטל סימון חשיבות עבור ${name}` : `סמן את ${name} כחשוב`;
+    },
+    /** Read out with an important action in the annual matrix's cell label. */
+    focusImportant: "חשוב",
     /** The rail's heart is an indicator, not a control — labelled, not focusable. */
     importantMark: "משימה חשובה",
     toggleRoutine: (title: string, done: boolean) => `סמן את השגרה ״${title}״ כ${done ? "לא בוצעה" : "בוצעה"}`,
@@ -541,12 +512,6 @@ export const copy = {
     projectNotes: "פרטי הפרויקט",
     projectActions: (name: string) => `פעולות עבור ${name}`,
     goalTitle: "שם המטרה",
-    /** The gold KPI capsule's accessible description — the visual is just the
-     * numbers and a bar, so this spells out what they mean. Field-level
-     * labels reuse `copy.projects.goals.kpi.*` rather than duplicating them
-     * here, the same way the goal composer reuses its own visible prompt. */
-    goalKpiProgress: (label: string, current: string, target: string, unit: string | null, percent: number) =>
-      `${label}: ${current} מתוך ${target}${unit ? ` ${unit}` : ""} · ${percent}%`,
     pickColor: (color: string) => `בחר צבע ${color}`,
     timeline: "ציר היום",
     dragTask: (title: string) => `גרור את ${title} ללוח`,

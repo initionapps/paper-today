@@ -3,13 +3,15 @@
 **Applied and live.** Real data flows through these tables — the app's entire
 state is here, and `localStorage` no longer holds any of it.
 
-Eighteen migrations. `0001`–`0011` are applied and **frozen**. `0012`–`0013`
+Twenty migrations. `0001`–`0011` are applied and **frozen**. `0012`–`0013`
 introduced a static "one current value per goal" KPI shape that turned out to
 be wrong (a KPI needs to show progress *across months*, not one overwritable
 number) — **their applied status is unconfirmed**, so every migration since
 assumes `0012`/`0013` *might* already be live and only ever adds or replaces,
 never edits `0012`/`0013` in place. `0014`–`0018` are written and validated
-but **not yet applied**. Every change from here is a new numbered migration;
+and **applied**. `0019`–`0020` were validated against a local Postgres and
+are **applied**; they had to run
+after `0018`, since `0020` replaces the `restore_backup` that `0018` defines. Every change from here is a new numbered migration;
 none of these are edited in place again.
 
 | | |
@@ -32,6 +34,8 @@ none of these are edited in place again.
 | [`0016_restore_backup_goal_monthly_kpi.sql`](../supabase/migrations/0016_restore_backup_goal_monthly_kpi.sql) | replaces `restore_backup` again so it carries `goal_monthly_kpi` instead of `kpi_current` |
 | [`0017_project_goals_target_label.sql`](../supabase/migrations/0017_project_goals_target_label.sql) | one nullable `target_label text` column on `project_goals` — a free-text display form of the KPI target |
 | [`0018_restore_backup_target_label.sql`](../supabase/migrations/0018_restore_backup_target_label.sql) | replaces `restore_backup` again so it carries `target_label` |
+| [`0019_focus_five_and_important.sql`](../supabase/migrations/0019_focus_five_and_important.sql) | both focus tables: cap 3 → 5, plus an `important boolean[]` column parallel to `items` (empty or aligned) |
+| [`0020_restore_backup_important.sql`](../supabase/migrations/0020_restore_backup_important.sql) | replaces `restore_backup` again so it carries `important`; older backups restore as unmarked |
 
 **`0003` exists because RLS and `GRANT` are independent.** `0001` enabled row
 level security but never granted table privileges: RLS decides *which rows* a
@@ -49,7 +53,7 @@ database to match the model rather than editing the data to fit the database:
 
 **`0007` adds the only table that is not about a day.** Everything else here
 records what happened or is planned on a date; `monthly_focus` holds up to
-three things that matter for one project in one month — a planning surface, not
+five things that matter for one project in one month — a planning surface, not
 a task list. It is deliberately unlinked to `tasks`: nothing is generated from
 it and nothing reads it but the annual view. Its `items text[]` follows
 `routines.weekdays` rather than becoming three child rows, because the order is
@@ -286,6 +290,18 @@ So the sentence is typed once, stored as-is (`0017`), and shown as-is via
 `kpi_target` being present, matching `kpi_unit`'s own precedent from `0012` —
 it is independently optional either way, and nothing downstream treats an
 orphaned value as worse than unused text.
+
+**12. A focus action's importance is a parallel `boolean[]`, not a new item
+shape (`0019`).** `items` stays `text[]`, untouched; `important` sits beside
+it, either empty (`'{}'`, the default — "nothing marked", so no backfill and
+no table rewrite) or exactly as long as `items`
+(`*_important_aligned`, which also requires it to be flat), never containing
+NULL (`*_important_no_nulls`). The rejected alternatives: a marker inside the
+text (ambiguous, every reader strips it), `jsonb` objects (rewrites every row
+and reader for one boolean), an index list (drifts on every reorder or
+delete). The same change applies to `monthly_focus` and `goal_monthly_focus`
+so the two keep one set of rules, as they have since `0010` copied `0007`'s
+checks. KPI columns are not touched or reused.
 
 ## Status, and the invariant that keeps it honest
 

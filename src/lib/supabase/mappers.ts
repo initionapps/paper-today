@@ -34,6 +34,7 @@ import type {
   TimeBlock,
   WorkWindow,
 } from "@/lib/types";
+import { focusItemsFromRow, focusItemsToRow } from "@/lib/focus-items";
 
 // ------------------------------------------------------------------ row types
 
@@ -122,6 +123,8 @@ export interface MonthlyFocusRow {
   year: number;
   month: number;
   items: string[];
+  /** `0019`. Empty, or one flag per item — see `focusItemsFromRow`. */
+  important: boolean[];
 }
 
 export interface ProjectGoalRow {
@@ -141,6 +144,8 @@ export interface GoalMonthlyFocusRow {
   year: number;
   month: number;
   items: string[];
+  /** `0019`, same rule as `MonthlyFocusRow.important`. */
+  important: boolean[];
 }
 
 export interface GoalMonthlyKpiRow {
@@ -248,7 +253,7 @@ export const toMonthlyFocus = (r: MonthlyFocusRow): MonthlyFocus => ({
   projectId: r.project_id,
   year: r.year,
   month: r.month,
-  items: [...r.items],
+  items: focusItemsFromRow(r.items, r.important),
 });
 
 /**
@@ -273,7 +278,7 @@ export const toGoalMonthlyFocus = (r: GoalMonthlyFocusRow): GoalMonthlyFocus => 
   projectId: r.project_id,
   year: r.year,
   month: r.month,
-  items: [...r.items],
+  items: focusItemsFromRow(r.items, r.important),
 });
 
 export const toGoalMonthlyKpi = (r: GoalMonthlyKpiRow): GoalMonthlyKpi => ({
@@ -382,7 +387,7 @@ export const fromMonthlyFocus = (f: MonthlyFocus): MonthlyFocusRow => ({
   project_id: f.projectId,
   year: f.year,
   month: f.month,
-  items: f.items,
+  ...focusItemsToRow(f.items),
 });
 
 export const fromProjectGoal = (g: ProjectGoal): ProjectGoalRow => ({
@@ -405,7 +410,7 @@ export const fromGoalMonthlyFocus = (f: GoalMonthlyFocus): GoalMonthlyFocusRow =
   project_id: f.projectId,
   year: f.year,
   month: f.month,
-  items: f.items,
+  ...focusItemsToRow(f.items),
 });
 
 /** No `id`, for the same reason `fromGoalMonthlyFocus` has none: `goal_monthly_kpi`

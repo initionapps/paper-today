@@ -71,6 +71,21 @@
   --color-gold-soft: #fdfaf1;
   --color-gold-deep: #8a6d1f;
 
+  /* The Pareto mark on a monthly focus action. The heart itself is plain
+   * `rose`, exactly as on an important task, so "important" is one colour
+   * across the app; these two are only the card around it.
+   *
+   *   rose-soft   the tint. ~4% rose on white — warm, barely there; the text
+   *               on it stays the normal dark secondary colour.
+   *   rose-line   the hairline, ~22% rose — enough to say "marked" next to
+   *               the neutral border of an ordinary card, never a red box.
+   *
+   * Opaque rather than `rose/5`-style opacity on purpose: the current month's
+   * column is blue-tinted, and a translucent rose would mix into lavender
+   * there instead of reading as the same mark it is everywhere else. */
+  --color-rose-soft: #fff5f7;
+  --color-rose-line: #fad3da;
+
   /* The Schedule's availability ladder. Each rung is a clearly visible step
    * down in brightness, so "can I work then?" is answered by lightness alone:
    *   white      working hours — the usable part of the day

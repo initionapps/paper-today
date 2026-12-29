@@ -14,13 +14,13 @@
  * rather than merging when the destination already has content.
  */
 import { useState } from "react";
-import { ArrowLeftRight, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Heart, Trash2 } from "lucide-react";
 
 import { legacyFocusForProject, useDayStore } from "@/lib/store/day-store";
 import { monthName } from "@/lib/date";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
-import type { ProjectGoal } from "@/lib/types";
+import type { FocusItem, ProjectGoal } from "@/lib/types";
 
 export function LegacyProjectFocus({
   projectId,
@@ -71,7 +71,7 @@ function LegacyRow({
   projectId: string;
   year: number;
   month: number;
-  items: string[];
+  items: FocusItem[];
   goals: ProjectGoal[];
   bordered: boolean;
 }) {
@@ -96,7 +96,18 @@ function LegacyRow({
       <ul className="mt-2 space-y-1">
         {items.map((item, i) => (
           <li key={i} className="text-[13.5px] leading-relaxed text-text-2">
-            {item}
+            {/* Read-only here, so the mark rather than the toggle — it moves
+                with the row if the row is assigned to a goal. */}
+            {item.important && (
+              <Heart
+                role="img"
+                aria-label={copy.a11y.focusImportant}
+                size={11}
+                strokeWidth={0}
+                className="me-1.5 inline-block fill-current align-[-1px] text-rose"
+              />
+            )}
+            {item.text}
           </li>
         ))}
       </ul>

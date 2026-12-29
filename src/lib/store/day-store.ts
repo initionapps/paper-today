@@ -48,7 +48,8 @@ import type {
   TimeBlock,
   WorkWindow,
 } from "@/lib/types";
-import { MAX_FOCUS_ITEMS, MAX_GOALS } from "@/lib/types";
+import { MAX_GOALS, type FocusItem } from "@/lib/types";
+import { cleanFocusItems, sameFocusItems, upgradeFocusItems } from "@/lib/focus-items";
 
 /**
  * Ids are real uuids now, because the columns they land in are `uuid`.
@@ -67,7 +68,7 @@ const DEFAULT_MOTTO = "לעשות פחות, ולעשות את זה כמו שצר
  * carry it, and a browser that has not been imported yet still holds a v6 blob
  * under `paper-today/day`. `migratePersisted` below is what reads both.
  */
-export const STORE_VERSION = 11;
+export const STORE_VERSION = 12;
 
 /**
  * Everything that survives a reload — and nothing that doesn't. Transient UI
@@ -254,7 +255,7 @@ interface DayState {
    * a draft with a half-typed third line. An empty result deletes the row —
    * there is no stored empty cell.
    */
-  setMonthlyFocus: (projectId: string, year: number, month: number, items: string[]) => void;
+  setMonthlyFocus: (projectId: string, year: number, month: number, items: FocusItem[]) => void;
 
   /**
    * Up to `MAX_GOALS` short directions inside a project. Adding a sixth is
@@ -299,7 +300,7 @@ interface DayState {
 
   /** `GoalMonthlyFocus`'s version of `setMonthlyFocus` — same shape, same
    * "the whole cell, every time" contract, one layer deeper. */
-  setGoalMonthlyFocus: (goalId: string, year: number, month: number, items: string[]) => void;
+  setGoalMonthlyFocus: (goalId: string, year: number, month: number, items: FocusItem[]) => void;
   /**
    * One month's actual measurement toward a goal's KPI. `value: null` deletes
    * the row — no measurement that month, not a stored zero (a real `0` is a
@@ -942,10 +943,7 @@ export const useDayStore = create<DayState>()((set, get) => {
     },
 
     setMonthlyFocus: (projectId, year, month, items) => {
-      const cleaned = items
-        .map((i) => i.trim())
-        .filter(Boolean)
-        .slice(0, MAX_FOCUS_ITEMS);
+      const cleaned = cleanFocusItems(items);
 
       const matches = (f: MonthlyFocus) =>
         f.projectId === projectId && f.year === year && f.month === month;
@@ -967,13 +965,7 @@ export const useDayStore = create<DayState>()((set, get) => {
 
       // Unchanged cells are common — the editor commits on blur whether or not
       // anything was typed, and a no-op write would still cost a round trip.
-      if (
-        existing &&
-        existing.items.length === cleaned.length &&
-        existing.items.every((item, i) => item === cleaned[i])
-      ) {
-        return;
-      }
+      if (existing && sameFocusItems(existing.items, cleaned)) return;
 
       set((s) => ({
         monthlyFocus: existing
@@ -1061,10 +1053,7 @@ export const useDayStore = create<DayState>()((set, get) => {
     },
 
     setGoalMonthlyFocus: (goalId, year, month, items) => {
-      const cleaned = items
-        .map((i) => i.trim())
-        .filter(Boolean)
-        .slice(0, MAX_FOCUS_ITEMS);
+      const cleaned = cleanFocusItems(items);
 
       const matches = (f: GoalMonthlyFocus) =>
         f.goalId === goalId && f.year === year && f.month === month;
@@ -1081,13 +1070,7 @@ export const useDayStore = create<DayState>()((set, get) => {
         return;
       }
 
-      if (
-        existing &&
-        existing.items.length === cleaned.length &&
-        existing.items.every((item, i) => item === cleaned[i])
-      ) {
-        return;
-      }
+      if (existing && sameFocusItems(existing.items, cleaned)) return;
 
       const goal = get().goals.find((g) => g.id === goalId);
       set((s) => ({
@@ -1144,7 +1127,7 @@ export const useDayStore = create<DayState>()((set, get) => {
 
       // Never merged, never truncated: a destination that already holds
       // anything stops the move outright rather than guessing how to combine
-      // the two. A goal-focus row only ever exists with 1–3 real items in it
+      // the two. A goal-focus row only ever exists with 1–5 real items in it
       // (see `GoalMonthlyFocus`), so "the row exists" already means "there is
       // content there."
       const occupied = get().goalMonthlyFocus.some(
@@ -1457,7 +1440,7 @@ function toV10(data: PersistedData): PersistedData {
 
 /**
  * v10 → v11: a goal's KPI gains `targetLabel`, an optional free-text display
- * sentence separate from the numeric `target` — see `0017` and `kpiTargetText`.
+ * sentence separate from the numeric `target` — see `0017`.
  * Purely additive and defaulted to `null`: a KPI saved before this existed
  * simply has none, and falls back to the numeric target + unit wherever it's
  * shown, exactly as if it had always been `null`.
@@ -1468,6 +1451,22 @@ function toV11(data: PersistedData): PersistedData {
     goals: (data.goals ?? []).map((g) =>
       g.kpi ? { ...g, kpi: { ...g.kpi, targetLabel: g.kpi.targetLabel ?? null } } : g,
     ),
+  };
+}
+
+/**
+ * v11 → v12: a monthly focus action gains an importance mark, so `items` goes
+ * from plain strings to `FocusItem`s, in both focus collections at once — the
+ * two share one shape (see `FocusItem`). Every existing action becomes an
+ * unmarked one, the same "nothing was marked before the mark existed" reading
+ * `0019` gives existing rows on the server. Text and order are untouched, so
+ * nothing already saved is lost or rearranged.
+ */
+function toV12(data: PersistedData): PersistedData {
+  return {
+    ...data,
+    monthlyFocus: (data.monthlyFocus ?? []).map((f) => ({ ...f, items: upgradeFocusItems(f.items) })),
+    goalMonthlyFocus: (data.goalMonthlyFocus ?? []).map((f) => ({ ...f, items: upgradeFocusItems(f.items) })),
   };
 }
 
@@ -1483,6 +1482,7 @@ export function migratePersisted(persisted: unknown, version: number): Persisted
   if (version < 9) data = toV9(data);
   if (version < 10) data = toV10(data);
   if (version < 11) data = toV11(data);
+  if (version < 12) data = toV12(data);
   return data;
 }
 
@@ -1630,13 +1630,13 @@ export function focusFor(
   return focus.find((f) => f.projectId === projectId && f.year === year && f.month === month);
 }
 
-/** Just the text of one cell, ready to render or edit. Empty when unset. */
+/** One cell's actions, in order, ready to render or edit. Empty when unset. */
 export function focusItems(
   focus: MonthlyFocus[],
   projectId: string,
   year: number,
   month: number,
-): string[] {
+): FocusItem[] {
   return focusFor(focus, projectId, year, month)?.items ?? [];
 }
 
@@ -1683,7 +1683,7 @@ export function goalFocusItems(
   goalId: string,
   year: number,
   month: number,
-): string[] {
+): FocusItem[] {
   return goalFocusFor(focus, goalId, year, month)?.items ?? [];
 }
 

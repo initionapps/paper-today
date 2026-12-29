@@ -40,6 +40,7 @@ export function ImportantHeart({
   title,
   onToggle,
   size = "small",
+  label,
   className,
 }: {
   important: boolean;
@@ -51,6 +52,12 @@ export function ImportantHeart({
    * denser surfaces (All Tasks, the Schedule sidebar) keep one calm size.
    */
   size?: TaskSize;
+  /**
+   * Overrides the task-worded accessible name — a monthly focus action reuses
+   * this exact control (see `FocusEditor`), and "סמן כחשובה" is phrased for
+   * a task, not for one.
+   */
+  label?: string;
   className?: string;
 }) {
   const step = HEART[size];
@@ -59,7 +66,7 @@ export function ImportantHeart({
     <button
       type="button"
       aria-pressed={important}
-      aria-label={copy.a11y.toggleImportant(title, important)}
+      aria-label={label ?? copy.a11y.toggleImportant(title, important)}
       // inside a draggable row: press the heart, don't pick the task up
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {

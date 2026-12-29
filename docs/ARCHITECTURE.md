@@ -20,13 +20,13 @@ endless task list. Hebrew-first, RTL throughout, local-only.
 | **Backlog** | `planned_date is null`. A real task with no intended day. Visible only in All Tasks — never on Today. | `tasks` |
 | **Routine** | A recurring intention. Its template is stored once; each day it produces a check, never a task row. | `routines` + `routine_logs` |
 | **Project** | Name, accent colour, one-line description, long-form notes. Active or archived, and nothing else — no milestones, no progress, no dependencies. | `projects` |
-| **Goal** | Up to 5 per project: a short named direction, ordered, plus at most one optional KPI (below). No status, no due date, no progress beyond that one KPI. Once a project has goals, the annual view shows one row per goal instead of one row for the project. | `project_goals` |
-| **Goal KPI** | One optional measurable indicator per goal: a fixed *definition* (label, numeric target, optional unit, optional free-text `targetLabel` for display) plus a separate *value* recorded per real calendar month. No history beyond those monthly values, no formula, no second KPI. The resolved target sentence (`targetLabel`, or a plain fallback from the number + unit) shows as a wrapping secondary line under the goal's name in the annual matrix — gold on the "יעד:" label only, ordinary secondary text for the target itself — and as plain text on the Project screen; each month's value shows as a small centred gold chip at the top of that month's cell in the annual matrix and month panel. | definition: columns on `project_goals`; values: `goal_monthly_kpi` |
+| **Goal** | Up to 5 per project: a short named direction, ordered. No status, no due date, no progress, no KPI in the UI (see "Goal KPI"). Once a project has goals, the annual view shows one row per goal instead of one row for the project. | `project_goals` |
+| **Goal KPI** | **Data only — no UI.** Annual planning was refocused on Project → Goal → monthly focus actions, and every KPI element (definition editor, target line, monthly chip, measurement field, reserved chip space) was removed from the app. The data is kept: definitions are still loaded and re-saved unchanged with their goal, monthly values are still loaded, and both still travel through backup and restore. Nothing was deleted or repurposed. | definition: columns on `project_goals`; values: `goal_monthly_kpi` |
 | **Note** | Sticky note on the day. **Never** a task, never in All Tasks. | `notes` |
 | **Schedule block** | A task (or routine) dragged onto the hour rail. It stays on Today and gains a time. | fields on the row |
 | **Blocked time** | Meetings, lunch, travel. Occupies time but is not work you tick off — no status, no project, no size. | `time_blocks` |
 | **Work window** | When you are available. No title; a day with none has simply not been told yet. | `work_windows` |
-| **Monthly focus** | Up to 3 short strings for one project (or one goal) in one month. A planning surface, not a task list — nothing is generated from it and nothing reads it but the annual view. | `monthly_focus` / `goal_monthly_focus` |
+| **Monthly focus** | Up to 5 short actions for one project (or one goal) in one month, each optionally marked important (the Pareto heart). One shape (`FocusItem`), one editor, one set of rules for both tables. A planning surface, not a task list — nothing is generated from it and nothing reads it but the annual view. | `monthly_focus` / `goal_monthly_focus` |
 
 Two rules that fall out of this and must never be broken:
 
@@ -72,7 +72,7 @@ move to Supabase changed none of them.
                   planned tasks beside a vertical rail; three independent
                   layers over one minute axis.
 /year             The annual map. A rolling 12-month window × projects × up to
-                  three focus items. Not tasks: nothing is generated from it
+                  five focus actions. Not tasks: nothing is generated from it
                   and nothing else reads it. Only projects that have goals
                   appear: each becomes a group label plus one row per goal.
                   See §1 and the Goals note below §4.
@@ -109,7 +109,7 @@ means "at the default anchor," which is why it's computed against
 `defaultWindowStart` rather than against today's own month. The header shows the visible range instead of a bare year — `shortMonthName`
 for each end plus both years when they differ, one year when the window
 happens to land on a single calendar one — and each month column carries its
-own (year, month) pair rather than assuming a shared year, so a KPI/focus cell
+own (year, month) pair rather than assuming a shared year, so a focus cell
 is always read from its actual calendar month regardless of where in the
 window it happens to sit.
 
@@ -117,7 +117,7 @@ window it happens to sit.
 twelve of them do not fit on any real desktop — that is the point. The first
 version picked 86px precisely so all twelve *would* fit, and paid for it in
 the thing the screen exists for: focus items broke across three or four lines,
-KPI units truncated, and the year read as a block of fragments. Seeing twelve
+and the year read as a block of fragments. Seeing twelve
 months at once was never the goal; nobody plans a whole year in one glance,
 they read a stretch of it. So 160px is chosen from the viewport backwards —
 the 1520px shell minus the 176px project column is 8.4 columns, and a 1440px
@@ -143,8 +143,8 @@ edges too — they keep their own grey fill, since a band is a divider between
 projects rather than part of any month, but a column that stopped at every
 header and restarted below it would be several outlines, not one. `blue/40`
 rather than full-strength `blue`, and no shadow or stronger fill: at full
-strength a hairline running the height of the table competes with the KPI
-chips and focus cards inside the very column it is framing. `table-fixed`
+strength a hairline running the height of the table competes with the
+focus cards inside the very column it is framing. `table-fixed`
 means the added borders cost the column nothing in width — measured identical
 in every row, framed or not.
 
@@ -300,76 +300,62 @@ an explicit move to a chosen goal (`moveMonthlyFocusToGoal`, which refuses
 outright rather than merging if the destination already has content) or an
 explicit delete. Nothing does this automatically.
 
-### A goal's KPI: a fixed definition, and one value per month
+### Monthly focus actions: five per cell, each optionally important
 
-A KPI is two things that live in two different places, and conflating them
-was the first version's mistake (see decision 10 in `docs/SCHEMA.md`):
+Both focus tables (`monthly_focus` for a goal-less project, `goal_monthly_focus`
+for a goal) hold the same thing: an ordered list of 1–5 `FocusItem`s
+(`{ text, important }`). The cap is `MAX_FOCUS_ITEMS` in `types.ts` and the
+`*_items_bounded` CHECKs in the database (`0019` raised both from 3); the
+editor hides its add button at the cap and says why. All cleaning, comparing
+and row mapping goes through `src/lib/focus-items.ts`, so the two tables can't
+grow two slightly different rule sets, and both render through the one
+`FocusEditor`.
 
-- **The definition** — label, numeric target, optional unit, optional
-  free-text `targetLabel` — is a fact about the goal, fixed until someone
-  edits it. `target` is the only number anything measures against or ever
-  calculates from; `targetLabel` is a separate sentence for display, typed
-  once and never parsed back into a number (see decision 11 in
-  `docs/SCHEMA.md`) — "12,000 איש ברשימת תפוצה" says more than "12000" ever
-  could, and there is no reliable way to derive one from the other.
-  `kpiTargetText(kpi)` resolves which to show: `targetLabel` if present,
-  otherwise a plain fallback built from `target` + `unit`. In
-  `AnnualMatrix`'s frozen column, that resolved text shows as a second,
-  smaller line under the goal's own name (e.g. "יעד: 12,000 איש ברשימת
-  תפוצה") — never the metric name, only the target. The gold is carried by
-  the label alone: `copy.year.kpiGoalLabel` ("יעד:") renders in
-  `text-gold-deep` `font-medium`, and the target itself in plain
-  `text-text-2`. `gold-deep` rather than the chip's full-strength
-  `text-gold` even for two words, since the base `--color-gold` fails text
-  contrast on white outright (~2.6:1) — fine for a hover border, not for
-  type. The split is the point though: gold names the category and the
-  target stays easy to read, which is also what allows 11.5px here without
-  competing with the 13px goal name. It wraps rather than truncating: a target
-  sentence is meant to be read in full, not hinted at behind an ellipsis,
-  and `table-fixed` on the matrix already guarantees the column can't be
-  forced wider by it — only taller. The Project screen, where the goal
-  itself is edited, shows the same resolved text as plain (non-gold) text
-  instead — gold there would have nothing to relate to, since no monthly
-  chip appears on that screen.
-- **Each month's value** is a fact about that month, recorded separately
-  (`GoalMonthlyKpi`). It appears in exactly two places: as a small, centred,
-  shrink-wrapped chip at the top of that goal's cell for that month in
-  `AnnualMatrix` (`self-center` so the parent's `items-stretch` can't widen
-  it to match the white focus-item cards below it — the whole point is that
-  it reads as a compact chip, not another card the same shape as a focus
-  step — above any focus-item blocks in the same cell: the hierarchy is
-  Project → Goal → the target under its name → that month's KPI value →
-  that month's focus steps). On a goal that has a KPI *definition* the slot
-  is reserved in all twelve cells whether or not that month was measured —
-  an unmeasured month renders the identical chip with `invisible`, so the
-  reserved height is the real chip's height by construction rather than a
-  `min-h` guess that drifts the next time its padding changes, and
-  `visibility: hidden` keeps the placeholder out of the accessibility tree
-  as well as off the screen. Without the reservation a single measured month
-  pushed its own focus cards down while its neighbours' stayed put, and a
-  row read as ragged rather than as a series. A row whose goal has no KPI
-  definition reserves nothing: there is no chip anywhere in it to align to.
-  The value also appears as one lightweight editable field above the
-  focus editor in `MonthFocus`, for whichever month is open. The matrix chip
-  and the goal-column definition line render through the same
-  `GoalKpiValueBadge` component and `--color-gold` family respectively, so
-  the "subtle gold, calm not shouty" treatment can only ever drift in one
-  place.
+**Importance** is the Pareto mark: on/off, any number per cell, and it never
+reorders anything. In the database it is a parallel `important boolean[]`
+column next to `items` (`0019`): either empty (`'{}'` — "nothing marked",
+which is what every pre-`0019` row reads as) or exactly one flag per item,
+enforced by `*_important_aligned` and `*_important_no_nulls`. The client
+always writes both arrays together in one upsert, one flag per item, so a
+reorder or delete can't leave a flag on the wrong action. Not encoded into the
+text, not `jsonb` objects, not an index list — see `0019`'s header for why.
 
-Deliberately no percentage and no progress bar anywhere in the matrix — the
-month-by-month raw numbers, read left to right, are the entire point of
-showing a KPI in an *annual* view; a percentage or bar per cell would compete
-with that for attention rather than support it. The target appears exactly
-once, in the goal-column definition line — never repeated inside a month
-cell. Reusing the app's existing `--color-gold` family (the Big task card's
-own accent) for both the value chip and the definition line was a
-deliberate, non-obvious call, and the family needed one new member
-(`--color-gold-deep`) once a piece of it had to hold text rather than serve
-as an accent — and then needed to be confined to the two-character label
-rather than the whole sentence, because a warm yellow-brown stays a category
-marker even at AA contrast. See the trap about both in `PROJECT_STATE.md`.
+The editor's toggle is the task app's own `ImportantHeart` (with a focus-worded
+`label`), so "important" looks the same everywhere: filled rose when marked,
+hover/focus-revealed outline otherwise, always visible on touch. A marked
+action — the editor row and the matrix card alike — gets `--color-rose-soft`
+fill and a `--color-rose-line` hairline (opaque tokens, so the tint doesn't
+turn lavender on the current month's blue column), with the same size,
+padding, type and dark secondary text as an unmarked one. In the matrix the
+heart sits inline at the start of the card's text and is decorative; the
+cell's screen-reader label appends "(חשוב)" to marked actions.
 
----
+Matrix cells reserve nothing above their cards any more: the first card
+starts at the cell's top padding in every cell.
+
+**Two click targets in the matrix.** A month *header* opens the full month
+panel (every project and goal, as before). A goal × month *cell*, empty or
+not, opens `FocusCellDialog`: a compact editor for exactly that goal and
+month, holding the same `FocusEditor` and the same `setGoalMonthlyFocus`
+write, with "פעולה" wording via the editor's `labels` prop (the month
+panel keeps its own). It is rendered beside the matrix, not instead of it, so
+the matrix never unmounts — the horizontal scroll and the 12-month window are
+untouched by opening and closing it, and every commit shows in the matrix
+immediately. A centred card from `sm` up, a bottom sheet on phones. Every
+close path blurs the focused field first, so typed text commits; Escape
+first reverts the line being typed, then closes.
+
+### KPI: data kept, UI removed
+
+Goal KPIs (definition columns on `project_goals`, values in
+`goal_monthly_kpi`) no longer appear anywhere in the app. Removing them was a
+UI-only change, deliberately: the store still loads `goal.kpi` and
+`goalMonthlyKpi`, `updateGoal`/`reorderGoals` still write the whole goal row
+(KPI columns unchanged), `deleteGoal`'s undo still restores KPI values, and
+backups still carry both. That last point is load-bearing — a backup is built
+from what the store has loaded and `restore_backup` deletes before it
+inserts, so if the app stopped *loading* KPI data, a backup→restore cycle
+would silently erase it. Bringing KPIs back later is a UI job only.
 
 ## 5. Visual language — clean futuristic soft
 
@@ -499,7 +485,8 @@ thing that moves work between days in bulk, and the user drives every choice.
 | Supabase persistence + real-data migration | **done, verified end to end** |
 | Annual view (`/year`, `monthly_focus`) | **done, applied** |
 | Project goals (`project_goals`, `goal_monthly_focus`) | **done, applied** |
-| Goal KPI (definition on the goal, monthly values in `goal_monthly_kpi`) | code done; `0014`–`0018` not yet applied |
+| Goal KPI (definition on the goal, monthly values in `goal_monthly_kpi`) | data layer kept, **UI removed**; `0014`–`0018` applied |
+| Monthly focus: 5 actions + importance (`0019`, `0020`) | **done, applied** |
 
 Schedule was built after All Tasks deliberately: without a backlog, any task not
 assigned to today effectively disappeared, which made planning impossible and

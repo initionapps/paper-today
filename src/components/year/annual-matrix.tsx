@@ -17,7 +17,7 @@
  * desktop — deliberately. The first version sized the column so all twelve
  * would fit (86px, about 11–12 Hebrew characters once padding is off) and
  * bought that at the cost of the thing the screen is for: at 86px a focus
- * item broke across three or four lines, a KPI chip's unit truncated, and the
+ * item broke across three or four lines, and the
  * whole matrix read as a compressed block of fragments. Twelve-at-once is not
  * actually a goal — nobody plans across a full year in one glance; they read a
  * stretch of it. So the column is sized for *reading* instead, and about eight
@@ -35,7 +35,8 @@
  * three of them stacked read as one grey paragraph rather than as three
  * separate things. So the row grows to whatever its tallest cell needs, and
  * the blocks do the counting: one glance says whether a month holds one step
- * or three, before any of the words are read.
+ * or five, before any of the words are read. A marked (important) block
+ * keeps its size and type and changes only its frame — see the card below.
  *
  * `line-clamp-4` is a safety valve, not the normal case. A focus item is meant
  * to be a few words; the clamp only exists so one pasted paragraph cannot make
@@ -85,17 +86,11 @@
  * simpler to reason about than a `colSpan`, and it keeps the frozen-column
  * mechanics identical for every row without a special case.
  */
-import {
-  kpiTargetText,
-  type GoalMonthlyFocus,
-  type GoalMonthlyKpi,
-  type PaletteColor,
-  type Project,
-  type ProjectGoal,
-} from "@/lib/types";
+import { Heart, Plus } from "lucide-react";
+
+import type { FocusItem, GoalMonthlyFocus, PaletteColor, Project, ProjectGoal } from "@/lib/types";
 import { PROJECT_DOT } from "@/lib/palette";
-import { formatKpiNumber, GoalKpiValueBadge } from "@/components/ui/goal-kpi-badge";
-import { goalFocusItems, goalMonthlyKpiValue, goalsForProject } from "@/lib/store/day-store";
+import { goalFocusItems, goalsForProject } from "@/lib/store/day-store";
 import { monthsFrom, shortMonthName, monthName } from "@/lib/date";
 import { copy } from "@/lib/copy";
 import { cn } from "@/lib/cn";
@@ -143,7 +138,7 @@ const FROZEN = "sticky start-0 bg-surface";
  * `blue/40`, not `blue`: it is the same hue as the month's own title, which
  * is the point — the tinted fill, the title, and this line should obviously
  * be one thing — but a full-strength `#3b82f6` hairline running the height of
- * the table competes with the KPI chips and focus cards inside the column it
+ * the table competes with the focus cards inside the column it
  * is supposed to be framing. At 40% it registers as structure, not as an
  * element. No shadow and no stronger fill for the same reason: the existing
  * `blue-soft` tint already says "this month," and the border is there to give
@@ -155,19 +150,12 @@ type MatrixRowSpec =
   | {
       kind: "row";
       key: string;
+      /** The goal this row belongs to — what a cell click hands back. */
+      goalId: string;
       name: string;
       color: PaletteColor;
       accentOpacity?: string;
-      /** Only ever set for a goal's own row with a KPI definition — a plain
-       * project row has no KPI at all, and a goal without one has nothing to
-       * look up per cell. `kpiTargetLine` is the resolved target sentence
-       * (`kpiTargetText`), shown once under the goal's name; `kpiUnit` is
-       * needed separately for the monthly chip; `kpiValue` looks up that
-       * month's actual measurement, per cell, like `items`. */
-      kpiTargetLine?: string;
-      kpiUnit?: string | null;
-      kpiValue?: (cell: MonthCell) => number | null;
-      items: (cell: MonthCell) => string[];
+      items: (cell: MonthCell) => FocusItem[];
     }
   | { kind: "header"; key: string; name: string; color: PaletteColor };
 
@@ -181,7 +169,7 @@ type MatrixRowSpec =
  * the header is pushed, which is what keeps an empty band or a stray
  * separator from ever being possible rather than something to clean up after.
  *
- * Takes no year: each row's `items`/`kpiValue` read whichever (year, month)
+ * Takes no year: each row's `items` read whichever (year, month)
  * cell the caller hands them, since the twelve visible columns are no longer
  * one fixed calendar year — see `monthsFrom` in `AnnualMatrix`.
  *
@@ -195,7 +183,6 @@ function rowsFor(
   projects: Project[],
   goals: ProjectGoal[],
   goalMonthlyFocus: GoalMonthlyFocus[],
-  goalMonthlyKpi: GoalMonthlyKpi[],
 ): MatrixRowSpec[] {
   const rows: MatrixRowSpec[] = [];
   for (const project of projects) {
@@ -206,14 +193,10 @@ function rowsFor(
       rows.push({
         kind: "row",
         key: goal.id,
+        goalId: goal.id,
         name: goal.title,
         color: project.color,
         accentOpacity: "opacity-50",
-        kpiTargetLine: goal.kpi ? kpiTargetText(goal.kpi) : undefined,
-        kpiUnit: goal.kpi?.unit,
-        kpiValue: goal.kpi
-          ? (cell) => goalMonthlyKpiValue(goalMonthlyKpi, goal.id, cell.year, cell.month)
-          : undefined,
         items: (cell) => goalFocusItems(goalMonthlyFocus, goal.id, cell.year, cell.month),
       });
     }
@@ -225,25 +208,30 @@ export function AnnualMatrix({
   projects,
   goals,
   goalMonthlyFocus,
-  goalMonthlyKpi,
   windowStart,
   today,
   onOpenMonth,
+  onEditCell,
 }: {
   projects: Project[];
   goals: ProjectGoal[];
   goalMonthlyFocus: GoalMonthlyFocus[];
-  goalMonthlyKpi: GoalMonthlyKpi[];
   /** The first of the 12 visible columns — see the note on this in `year-view.tsx`. */
   windowStart: MonthCell;
   /** The real current month. Highlighting simply checks each column against
    * it, so a window that has been navigated away from today highlights
    * nothing — no separate "is this even the current year" flag needed. */
   today: MonthCell;
+  /** A month *header* — opens the whole-month panel, every project and goal. */
   onOpenMonth: (cell: MonthCell) => void;
+  /** One goal × month *cell*, empty or not — opens the compact per-cell
+   * editor (`FocusCellDialog`) for exactly that goal and month. Two targets,
+   * two questions: "what's March about" vs "what are this goal's actions in
+   * March". The matrix stays mounted either way. */
+  onEditCell: (goalId: string, cell: MonthCell) => void;
 }) {
   const months = monthsFrom(windowStart.year, windowStart.month, 12);
-  const rows = rowsFor(projects, goals, goalMonthlyFocus, goalMonthlyKpi);
+  const rows = rowsFor(projects, goals, goalMonthlyFocus);
 
   if (projects.length === 0) {
     return (
@@ -361,13 +349,10 @@ export function AnnualMatrix({
                 name={row.name}
                 color={row.color}
                 accentOpacity={row.accentOpacity}
-                kpiTargetLine={row.kpiTargetLine}
-                kpiUnit={row.kpiUnit}
-                kpiValue={row.kpiValue}
                 items={row.items}
                 months={months}
                 today={today}
-                onOpenMonth={onOpenMonth}
+                onEditCell={(cell) => onEditCell(row.goalId, cell)}
                 noBorder={last}
               />
             );
@@ -393,25 +378,19 @@ function MatrixRow({
   name,
   color,
   accentOpacity,
-  kpiTargetLine,
-  kpiUnit,
-  kpiValue,
   items,
   months,
   today,
-  onOpenMonth,
+  onEditCell,
   noBorder,
 }: {
   name: string;
   color: PaletteColor;
   accentOpacity?: string;
-  kpiTargetLine?: string;
-  kpiUnit?: string | null;
-  kpiValue?: (cell: MonthCell) => number | null;
-  items: (cell: MonthCell) => string[];
+  items: (cell: MonthCell) => FocusItem[];
   months: MonthCell[];
   today: MonthCell;
-  onOpenMonth: (cell: MonthCell) => void;
+  onEditCell: (cell: MonthCell) => void;
   noBorder?: boolean;
 }) {
   const edge = noBorder ? "" : "border-b border-line-soft";
@@ -429,42 +408,10 @@ function MatrixRow({
             {name}
           </span>
         </span>
-        {/* The goal's KPI *target* only — never the metric name, never a
-            percentage, never a bar; those stay out of the annual view
-            entirely.
-
-            The gold sits on "יעד:" alone, not on the line. Colouring the
-            whole sentence gold was the first attempt and it read as weak and
-            slightly off: gold is a *category* marker here — it says "this is
-            the KPI family, like the chips in the month cells" — and once it
-            carries the words too, the one thing you actually want to read at
-            a glance is the thing rendered in the least legible colour on the
-            row. Split, the label names the category and the target itself is
-            ordinary secondary text, which is also what let it grow from
-            10.5px to 11.5px without competing with the 13px goal name above
-            it: size separates it from the title, colour no longer has to.
-
-            `gold-deep` rather than `gold` even for two words — the base
-            accent is ~2.6:1 on white, fine for a hairline, not for type.
-
-            Wraps rather than truncating: a target is meant to be read in
-            full, not hinted at behind an ellipsis. The label and the target
-            are plain inline content in one paragraph, so a wrap falls
-            wherever the text does and the two halves never split into
-            separate lines of their own. Only a goal with a KPI definition
-            has this line at all; a plain project row or a KPI-less goal
-            renders nothing extra here. */}
-        {kpiTargetLine !== undefined && (
-          <p className="mt-1 break-words ps-[13px] text-[11.5px] leading-[1.35] text-text-2">
-            <span className="font-medium text-gold-deep">{copy.year.kpiGoalLabel}</span>{" "}
-            {kpiTargetLine}
-          </p>
-        )}
       </th>
 
       {months.map((cell) => {
         const monthItems = items(cell);
-        const value = kpiValue?.(cell) ?? null;
         const isCurrent = sameCell(cell, today);
         return (
           <td
@@ -473,7 +420,7 @@ function MatrixRow({
             // to its row, but giving it a *definite* height is what lets the
             // button's `h-full` resolve against the row instead of collapsing
             // to its content. Without it, a sparse cell in a tall row leaves
-            // dead space below the text that does not open the month.
+            // dead space below the text that does not open the editor.
             className={cn(
               "h-px p-0 align-top",
               edge,
@@ -486,18 +433,18 @@ function MatrixRow({
           >
             <button
               type="button"
-              onClick={() => onOpenMonth(cell)}
-              title={
-                [value != null ? formatKpiNumber(value) + (kpiUnit ? ` ${kpiUnit}` : "") : null, ...monthItems]
-                  .filter(Boolean)
-                  .join("\n") || undefined
-              }
+              onClick={() => onEditCell(cell)}
+              aria-haspopup="dialog"
+              title={monthItems.map((item) => item.text).join("\n") || undefined}
               className={cn(
                 // `items-stretch` + `text-start`: the blocks fill the column
                 // and read as a small right-aligned stack in RTL, not as
                 // centred labels. `gap-2`: enough air between blocks that
-                // 2–3 items read as separate steps, not a stacked column.
-                "flex h-full min-h-[66px] w-full cursor-pointer flex-col items-stretch gap-2",
+                // up to five items read as separate steps, not a stacked
+                // column. `justify-start` (the flex default) is what puts the
+                // first card at the very top of every cell — nothing is
+                // reserved above it any more.
+                "group/cell flex h-full min-h-[66px] w-full cursor-pointer flex-col items-stretch gap-2",
                 // `hover:bg-canvas` would make the blocks vanish into the
                 // cell, since that is the colour they are. The cell's
                 // affordance is the border instead.
@@ -510,40 +457,6 @@ function MatrixRow({
                 "px-2.5 py-2 text-start transition-colors hover:bg-blue-soft/30",
               )}
             >
-              {/* The KPI value sits first, above any focus steps — the
-                  hierarchy this screen keeps is Goal, then its measured
-                  month, then the steps taken toward it.
-
-                  On a goal that *has* a KPI definition the slot is reserved
-                  in all twelve cells, measured or not, so the first focus
-                  card starts on the same line right across the row. Without
-                  that, a single measured month shunted its own focus cards
-                  ~29px down while its neighbours' stayed put, and the row
-                  read as ragged rather than as a series. The empty case is
-                  the very same chip with `invisible` — identical padding,
-                  border and line-height, so the reserved height can never
-                  drift from the real one the way a hard-coded `min-h` would
-                  the next time the chip's padding changes. `visibility:
-                  hidden` also keeps it out of the accessibility tree, so the
-                  placeholder `0` is never announced; the cell's `title` and
-                  its `sr-only` label both still describe only real values.
-
-                  A row with no KPI definition at all — a plain project row,
-                  or a goal that never had one — reserves nothing. There is
-                  no chip anywhere in such a row for the space to align to,
-                  so it would be dead margin in all twelve cells.
-
-                  `self-center`: the parent's `items-stretch` would otherwise
-                  widen this to match the white focus blocks below it, and
-                  the whole point is that it reads as a compact chip, not as
-                  another card the same shape as a focus step. */}
-              {kpiValue !== undefined &&
-                (value != null ? (
-                  <GoalKpiValueBadge value={value} unit={kpiUnit ?? null} className="self-center" />
-                ) : (
-                  <GoalKpiValueBadge value={0} unit={kpiUnit ?? null} className="invisible self-center" />
-                ))}
-
               {monthItems.map((item, i) => (
                 <span
                   key={i}
@@ -566,22 +479,53 @@ function MatrixRow({
                   // No `block`: `line-clamp` sets its own
                   // `display: -webkit-box`, and the two would race.
                   className={cn(
-                    "shadow-flat rounded-lg border border-line bg-surface px-2 py-2",
+                    "shadow-flat rounded-lg border px-2 py-2",
+                    // Importance changes the frame and nothing else: same
+                    // padding, same type, same dark secondary text, so a
+                    // marked card is exactly the size of its neighbours and
+                    // reads as "this one matters", not as an alert.
+                    item.important ? "border-rose-line bg-rose-soft" : "border-line bg-surface",
                     "text-[11px] leading-[1.45] text-text-2",
                     "line-clamp-4 break-words",
                   )}
                 >
-                  {item}
+                  {/* Inline, at the start of the text, so it wraps and
+                      clamps with the words instead of costing the card a
+                      column of its own. Decorative here — the cell's
+                      screen-reader label already says which are important. */}
+                  {item.important && (
+                    <Heart
+                      aria-hidden
+                      size={10}
+                      strokeWidth={0}
+                      className="me-1 inline-block fill-current align-[-1px] text-rose"
+                    />
+                  )}
+                  {item.text}
                 </span>
               ))}
 
               {/* An empty cell is genuinely empty — no placeholder, no dash.
-                  The button still fills it, so the whole table stays clickable. */}
+                  The button still fills it, so the whole table stays
+                  clickable. Only on hover does a faint "+" say that clicking
+                  here adds something — at rest the year stays as quiet as
+                  its content. */}
+              {monthItems.length === 0 && (
+                <Plus
+                  aria-hidden
+                  size={14}
+                  strokeWidth={1.8}
+                  className="m-auto text-text-3 opacity-0 transition-opacity group-hover/cell:opacity-100"
+                />
+              )}
 
               <span className="sr-only">
                 {copy.year.cellLabel(name, copy.year.monthOf(monthName(cell.month), cell.year))}
-                {value != null ? ` · ${formatKpiNumber(value)}${kpiUnit ? ` ${kpiUnit}` : ""}` : ""}
-                {monthItems.length > 0 ? `: ${monthItems.join(", ")}` : ""}
+                {monthItems.length > 0
+                  ? `: ${monthItems
+                      .map((item) => (item.important ? `${item.text} (${copy.a11y.focusImportant})` : item.text))
+                      .join(", ")}`
+                  : ""}
               </span>
             </button>
           </td>

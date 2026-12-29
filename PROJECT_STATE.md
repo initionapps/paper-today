@@ -50,7 +50,8 @@ clean; keep them that way.
 | **Data migration: localStorage → Supabase** | done, real data migrated and verified |
 | **Annual view** (`/year`, `monthly_focus`) | done, applied |
 | **Project goals** (up to 5 per project, `project_goals` + `goal_monthly_focus`) | done, applied |
-| **Goal KPI** (definition on the goal, one value per goal per month) | code done; **`0014`–`0018` not yet applied, `0012`/`0013` superseded** |
+| **Goal KPI** (definition on the goal, one value per goal per month) | **UI removed**, data kept/loaded/backed up; `0014`–`0018` applied, `0012`/`0013` superseded |
+| **Monthly focus: 5 actions + importance heart** (both focus tables) | done, `0019`–`0020` applied |
 
 Routes: `/today` · `/schedule` · `/tasks` · `/projects` · `/projects/[id]` ·
 `/year` · `/settings`, all behind auth · `/login` · `/signup` ·
